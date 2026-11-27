@@ -81,17 +81,27 @@ func BuildApp(ctx context.Context) (binary string, cleanup func(), err error) {
 	return binary, cleanup, nil
 }
 
+type startOptions struct {
+	dependenciesDown         bool
+	eventsPublishingDisabled bool
+}
+
 func Start(t *testing.T, binary string) *Stack {
 	t.Helper()
-	return start(t, binary, false)
+	return start(t, binary, startOptions{})
 }
 
 func StartWithDependenciesDown(t *testing.T, binary string) *Stack {
 	t.Helper()
-	return start(t, binary, true)
+	return start(t, binary, startOptions{dependenciesDown: true})
 }
 
-func start(t *testing.T, binary string, dependenciesDown bool) *Stack {
+func StartWithEventsPublishingDisabled(t *testing.T, binary string) *Stack {
+	t.Helper()
+	return start(t, binary, startOptions{eventsPublishingDisabled: true})
+}
+
+func start(t *testing.T, binary string, opts startOptions) *Stack {
 	t.Helper()
 	natsPort, ntfyPort, appPort := freePort(t), freePort(t), freePort(t)
 	st := &Stack{
@@ -112,14 +122,14 @@ func start(t *testing.T, binary string, dependenciesDown bool) *Stack {
 	dir := t.TempDir()
 	st.eventsDir = filepath.Join(dir, "events")
 	st.notificationsDir = filepath.Join(st.eventsDir, "notifications")
-	if dependenciesDown {
+	if opts.dependenciesDown {
 		st.StopDependencies(t)
 	}
-	st.runApp(t, binary, dir, appPort)
+	st.runApp(t, binary, dir, appPort, !opts.eventsPublishingDisabled)
 	return st
 }
 
-func (s *Stack) runApp(t *testing.T, binary, dir, appPort string) {
+func (s *Stack) runApp(t *testing.T, binary, dir, appPort string, publishEvents bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	app := exec.CommandContext(ctx, binary)
@@ -137,6 +147,7 @@ func (s *Stack) runApp(t *testing.T, binary, dir, appPort string) {
 		"STATUS_FILE="+filepath.Join(dir, "status.json"),
 		"PENDING_IRRIGATIONS_DIRECTORY="+filepath.Join(dir, "pending_irrigations"),
 		"NATS_SERVER_URL="+s.natsURL,
+		"PUBLISH_EVENTS="+strconv.FormatBool(publishEvents),
 		"EVENTS_DIRECTORY="+s.eventsDir,
 		"LOG_LEVEL=debug",
 		"NTFY_URL="+s.ntfyURL,

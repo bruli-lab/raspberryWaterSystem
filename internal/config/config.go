@@ -22,6 +22,7 @@ type Config struct {
 	StatusFile               string `env:"STATUS_FILE,required"`
 	PendingIrrigationsDir    string `env:"PENDING_IRRIGATIONS_DIRECTORY,required"`
 	NatsServerURL            string `env:"NATS_SERVER_URL,required"`
+	PublishEvents            bool   `env:"PUBLISH_EVENTS" envDefault:"true"`
 	EventsDirectory          string `env:"EVENTS_DIRECTORY,required"`
 	LogLevel                 string `env:"LOG_LEVEL,required"`
 	NtfyURL                  string `env:"NTFY_URL,required"`

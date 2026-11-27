@@ -96,6 +96,13 @@
         dest: "{{ release_dir }}/server"
         mode: "0750"
 
+    - name: Disable events publishing on dev releases
+      ansible.builtin.copy:
+        dest: "{{ release_dir }}/release.env"
+        content: "PUBLISH_EVENTS=false\n"
+        mode: "0640"
+      when: release_dir is search(dev_release_pattern)
+
     - name: Mark the release as the newest one
       ansible.builtin.command: touch "{{ release_dir }}"
       changed_when: false

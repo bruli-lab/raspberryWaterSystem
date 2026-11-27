@@ -13,6 +13,7 @@ SupplementaryGroups={{ service_supplementary_groups }}
 WorkingDirectory={{ home }}
 ExecStart={{ home }}/current/server
 EnvironmentFile=/etc/systemd/system/water_system.conf
+EnvironmentFile=-{{ home }}/current/release.env
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 RestrictSUIDSGID=yes

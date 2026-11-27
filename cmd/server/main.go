@@ -136,21 +136,15 @@ func run() error {
 		log.ErrorContext(ctx, "failed building ntfy publisher", slog.String("error", err.Error()))
 		return err
 	}
-	eventsRepo := disk.NewEventsRepository(conf.EventsDirectory, tracer)
-
-	eventsPublisher, err := nats.NewPublisher(conf.NatsServerURL, []string{outbox.ExecutionLogsEventType, outbox.TerraceWeatherEventType}, tracer)
+	eventsOutbox, closeEventsOutbox, err := startEventsOutbox(ctx, conf, log, tracer)
 	if err != nil {
-		log.ErrorContext(ctx, "failed building events publisher", slog.String("error", err.Error()))
 		return err
 	}
-	defer eventsPublisher.Close()
+	defer closeEventsOutbox()
 	findStatusQH := app.NewFindStatus(statusRepo, tracer)
 
 	cronJob := buildCron(location, log)
-	go terraceWeatherCron(ctx, cronJob, eventsRepo, findStatusQH, log, tracer)
-	go superviseWorker(ctx, log, "reading events", func(ctx context.Context) {
-		readingEvents(ctx, eventsRepo, eventsPublisher, log, tracer)
-	})
+	go terraceWeatherCron(ctx, cronJob, eventsOutbox, findStatusQH, log, tracer)
 	notificationsOutbox := disk.NewNotificationsOutbox(filepath.Join(conf.EventsDirectory, disk.NotificationsDirectory), time.Now, tracer)
 	go superviseWorker(ctx, log, "sending notifications", func(ctx context.Context) {
 		sendingNotifications(ctx, notificationsOutbox, ntfyPublisher, location, log, tracer)
@@ -198,13 +192,13 @@ func run() error {
 
 	eventBus := event.NewBus()
 	executePinsOnExecuteZone := listener.NewExecutePinsOnExecuteZone(chBus, tracer)
-	writeExecutionLogOnExecuteZone := listener.NewWriteExecutionLogEventOnExecuteZone(eventsRepo, time.Now, tracer)
+	writeExecutionLogOnExecuteZone := listener.NewWriteExecutionLogEventOnExecuteZone(eventsOutbox, time.Now, tracer)
 	eventBus.Subscribe(zone.ExecutedEventName, executePinsOnExecuteZone, writeExecutionLogOnExecuteZone)
 
 	eventBus.Subscribe(zone.IgnoredEventName, listener.NewPublishMessageOnZoneIgnored(chBus, tracer))
 
 	executePinsOnExecuteFertilizerZone := listener.NewExecutePinsOnExecuteFertilizerZone(chBus, listener.WaitFor, tracer, log)
-	writeExecutionLogOnExecuteFertilizerZone := listener.NewWriteExecutionLogEventOnExecuteFertilizerZone(eventsRepo, time.Now, tracer)
+	writeExecutionLogOnExecuteFertilizerZone := listener.NewWriteExecutionLogEventOnExecuteFertilizerZone(eventsOutbox, time.Now, tracer)
 	eventBus.Subscribe(zone.FertilizerZoneExecutedEventName, executePinsOnExecuteFertilizerZone, writeExecutionLogOnExecuteFertilizerZone)
 
 	eventBus.Subscribe(zone.CleanZoneExecutedEventName, listener.NewExecutePinsOnExecuteCleanZone(chBus, listener.WaitFor, tracer, log))
@@ -285,6 +279,23 @@ func sendingNotifications(
 			log.WarnContext(ctx, "[WORKER] Sending notifications: notifications kept for the next attempt", slog.String("error", err.Error()))
 		}
 	})
+}
+
+func startEventsOutbox(ctx context.Context, conf *config.Config, log *slog.Logger, tracer trace.Tracer) (worker.EventsWriter, func(), error) {
+	if !conf.PublishEvents {
+		log.WarnContext(ctx, "events publishing disabled: new events are discarded and the outbox is not published")
+		return outbox.NewDiscardedEvents(tracer), func() {}, nil
+	}
+	eventsRepo := disk.NewEventsRepository(conf.EventsDirectory, tracer)
+	eventsPublisher, err := nats.NewPublisher(conf.NatsServerURL, []string{outbox.ExecutionLogsEventType, outbox.TerraceWeatherEventType}, tracer)
+	if err != nil {
+		log.ErrorContext(ctx, "failed building events publisher", slog.String("error", err.Error()))
+		return nil, nil, err
+	}
+	go superviseWorker(ctx, log, "reading events", func(ctx context.Context) {
+		readingEvents(ctx, eventsRepo, eventsPublisher, log, tracer)
+	})
+	return eventsRepo, eventsPublisher.Close, nil
 }
 
 func readingEvents(ctx context.Context, pending worker.PendingEvents, publisher worker.EventPublisher, log *slog.Logger, tracer trace.Tracer) {
