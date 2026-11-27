@@ -5,8 +5,14 @@ vars:
   DOCKER_COMPOSE: 'COMPOSE_BAKE=true docker compose'
   VAULT: 'ansible-vault'
   GOLANGCI_LINT_VERSION: 'v2.15.0'
+  DEPLOY_ENV: dev
   VERSION:
-    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+    sh: |
+      if [ "{{.DEPLOY_ENV}}" = prod ]; then
+        git describe --tags --exact-match HEAD 2>/dev/null || true
+      else
+        echo "dev-$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD 2>/dev/null || echo nogit)$(git diff --quiet HEAD 2>/dev/null || echo -dirty)"
+      fi
 
 tasks:
   default:
@@ -198,25 +204,35 @@ tasks:
           -e release_version={{.VERSION}}
 
   deploy-raspberry-v2:
-    desc: Deploy with Ansible to the new Raspberry (v2, in validation). Secrets come live from Vault
-      (community.hashi_vault, needs VAULT_ADDR/VAULT_TOKEN in the environment), not from an ansible-vault file.
+    desc: Deploy with Ansible to the new Raspberry (v2). DEPLOY_ENV=dev (default) uploads a dev-<date>-<sha>
+      release that never overwrites the tagged ones; DEPLOY_ENV=prod deploys the tag at HEAD (clean tree only).
+      Secrets come live from Vault (community.hashi_vault, needs VAULT_ADDR/VAULT_TOKEN in the environment).
     preconditions:
+      - sh: '[ "{{.DEPLOY_ENV}}" = dev ] || [ "{{.DEPLOY_ENV}}" = prod ]'
+        msg: "DEPLOY_ENV must be dev or prod (got {{.DEPLOY_ENV}})"
+      - sh: '[ -n "{{.VERSION}}" ]'
+        msg: "DEPLOY_ENV=prod needs HEAD to be exactly on a release tag (git checkout vX.Y.Z)"
+      - sh: '[ "{{.DEPLOY_ENV}}" = dev ] || git diff --quiet HEAD'
+        msg: "DEPLOY_ENV=prod needs a clean working tree: commit or stash your changes, or use DEPLOY_ENV=dev"
       - sh: python3 -c 'import hvac'
         msg: "Missing Python library hvac (needed by community.hashi_vault): sudo apt install python3-hvac"
       - sh: '[ -n "${VAULT_ADDR:-}" ] && [ -n "${VAULT_TOKEN:-}" ]'
         msg: "Export VAULT_ADDR (e.g. http://<ip>:<port>) and VAULT_TOKEN before deploying"
     deps:
-      - build
+      - task: build
+        vars:
+          VERSION: '{{.VERSION}}'
     cmds:
       - |
         set -euo pipefail
-        echo "🚚 Deploying with Ansible (raspberry-v2 inventory)..."
+        echo "🚚 Deploying {{.VERSION}} ({{.DEPLOY_ENV}}) with Ansible (raspberry-v2 inventory)..."
         ansible-galaxy collection install -r devops/ansible/requirements.yml
         ansible-playbook -i devops/ansible/inventories/raspberry_v2/hosts devops/ansible/deploy.yml \
           -e release_version={{.VERSION}}
 
   rollback-raspberry-v2:
-    desc: Roll the v2 Raspberry back to a release already on it (TO=vX.Y.Z, or the previous one if omitted).
+    desc: Roll the v2 Raspberry back to a release already on it (TO=vX.Y.Z or TO=dev-..., or, if omitted,
+      the tagged release before the current one; from a dev release that is the newest tagged one).
       No build and no Vault needed, it only switches the current symlink and restarts the service.
     cmds:
       - |

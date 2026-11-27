@@ -1,0 +1,58 @@
+name: Roll back Raspberry v2
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to go back to (vX.Y.Z). Empty = the tagged release before the current one
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: Roll back Raspberry v2
+    runs-on:
+      - self-hosted
+      - raspberry
+
+    environment: raspberry-v2
+
+    concurrency:
+      group: raspberry-v2-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Check the requested version
+        env:
+          ROLLBACK_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$ROLLBACK_VERSION" ] && ! printf '%s' "$ROLLBACK_VERSION" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+|pre-releases)$'; then
+            echo "::error::version must be vX.Y.Z (or pre-releases), got '$ROLLBACK_VERSION'"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Check Ansible is installed
+        run: |
+          if ! command -v ansible-playbook >/dev/null; then
+            echo "::error::Install Ansible on the runner host: sudo apt install -y ansible"
+            exit 1
+          fi
+          ansible-playbook --version | head -1
+
+      - name: Roll back with Ansible
+        env:
+          ROLLBACK_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$ROLLBACK_VERSION" ]; then
+            args+=(-e "rollback_version=$ROLLBACK_VERSION")
+          fi
+          ansible-playbook -i devops/ansible/inventories/raspberry_v2/hosts devops/ansible/rollback.yml "${args[@]}"

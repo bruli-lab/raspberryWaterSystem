@@ -2,6 +2,7 @@
   vars:
     releases_dir: "{{ home }}/releases"
     current_link: "{{ home }}/current"
+    dev_release_pattern: "/dev-[^/]+$"
     health_host: "{{ server_url.split(':')[0] | default('127.0.0.1', true) }}"
     health_url: "http://{{ health_host }}:{{ server_url.split(':')[-1] }}/"
   tasks:
@@ -27,14 +28,18 @@
       ansible.builtin.set_fact:
         current_release: "{{ current_stat.stat.lnk_source }}"
         newest_first: "{{ releases.files | sort(attribute='mtime', reverse=true) | map(attribute='path') | list }}"
+        tagged_newest_first: >-
+          {{ releases.files | rejectattr('path', 'search', dev_release_pattern)
+             | sort(attribute='mtime', reverse=true) | map(attribute='path') | list }}
 
-    - name: Choose the requested release or the one before the current release
+    - name: Choose the requested release, or the tagged release before the current one
       ansible.builtin.set_fact:
         target_release: >-
           {{ (releases_dir ~ '/' ~ rollback_version) if rollback_version | default('') | length > 0
-             else (newest_first[newest_first.index(current_release) + 1]
-                   if current_release in newest_first and newest_first.index(current_release) + 1 < newest_first | length
-                   else '') }}
+             else ((tagged_newest_first[tagged_newest_first.index(current_release) + 1]
+                    if tagged_newest_first.index(current_release) + 1 < tagged_newest_first | length else '')
+                   if current_release in tagged_newest_first
+                   else (tagged_newest_first | first | default(''))) }}
 
     - name: Check the release to roll back to exists
       ansible.builtin.assert:

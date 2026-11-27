@@ -5,6 +5,8 @@
     release_dir: "{{ releases_dir }}/{{ release_version }}"
     legacy_release_dir: "{{ releases_dir }}/pre-releases"
     keep_releases: 5
+    keep_dev_releases: 3
+    dev_release_pattern: "/dev-[^/]+$"
     health_host: "{{ server_url.split(':')[0] | default('127.0.0.1', true) }}"
     health_url: "http://{{ health_host }}:{{ server_url.split(':')[-1] }}/"
     service_supplementary_groups: dialout
@@ -204,7 +206,9 @@
       ansible.builtin.file:
         path: "{{ item.path }}"
         state: absent
-      loop: "{{ (releases.files | sort(attribute='mtime', reverse=true))[keep_releases:] }}"
+      loop: >-
+        {{ (releases.files | rejectattr('path', 'search', dev_release_pattern) | sort(attribute='mtime', reverse=true))[keep_releases:]
+           + (releases.files | selectattr('path', 'search', dev_release_pattern) | sort(attribute='mtime', reverse=true))[keep_dev_releases:] }}
       loop_control:
         label: "{{ item.path | basename }}"
       when: item.path not in [release_dir, previous_release]

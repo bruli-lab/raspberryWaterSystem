@@ -117,6 +117,10 @@ jobs:
 
     environment: raspberry-v2
 
+    concurrency:
+      group: raspberry-v2-deploy
+      cancel-in-progress: false
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
