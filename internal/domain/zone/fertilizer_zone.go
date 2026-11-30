@@ -10,7 +10,7 @@ import (
 
 const (
 	AirZoneDefaultTime    = 15 * time.Second
-	CleanValveDefaultTime = 15 * time.Second
+	CleanValveDefaultTime = 10 * time.Second
 )
 
 type FertilizerZone struct {
@@ -39,7 +39,7 @@ func (z *FertilizerZone) Execute(seconds uint) error {
 		ZoneRelayPins:            pins,
 		CleanValveSeconds:        uint(z.cleanValve.Seconds().Seconds()),
 		CleanValveRelayPin:       z.cleanValve.Relay().Pin(),
-		FertilizerPumpSeconds:    seconds + uint(z.cleanValve.Seconds().Seconds()),
+		FertilizerPumpSeconds:    seconds + uint(z.zone.StabilizationFlux().Seconds()) + uint(z.cleanValve.Seconds().Seconds()),
 		FertilizerPumpRelayPin:   z.fertilizerPump.Relay().Pin(),
 		AirZoneSeconds:           uint(z.airZone.Seconds().Seconds()),
 		AirZoneRelayPin:          z.airZone.Relay().Pin(),

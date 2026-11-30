@@ -2,6 +2,7 @@ package listener_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,11 +61,12 @@ func (r *pinsRecorder) recordedPins() []app.ExecutePinsCmd {
 	return append([]app.ExecutePinsCmd(nil), r.pins...)
 }
 
-func indexOfPin(cmds []app.ExecutePinsCmd, pin string) int {
-	for i, c := range cmds {
-		if c.Pins[0] == pin {
-			return i
+func pinsInOrder(cmds []app.ExecutePinsCmd, pins ...string) []app.ExecutePinsCmd {
+	var filtered []app.ExecutePinsCmd
+	for _, c := range cmds {
+		if slices.Contains(pins, c.Pins[0]) {
+			filtered = append(filtered, c)
 		}
 	}
-	return -1
+	return filtered
 }

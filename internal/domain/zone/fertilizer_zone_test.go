@@ -69,7 +69,8 @@ func TestFertilizerZone_Execute(t *testing.T) {
 			require.Equal(t, zoneRelays, event.ZoneRelayPins)
 			require.Equal(t, cleanUPPIn.Pin(), event.CleanValveRelayPin)
 			require.Equal(t, uint(zone.CleanValveDefaultTime.Seconds()), event.CleanValveSeconds)
-			require.Equal(t, tt.args.seconds+uint(zone.CleanValveDefaultTime.Seconds()), event.FertilizerPumpSeconds)
+			require.Equal(t, tt.args.seconds+uint(zo.StabilizationFlux().Seconds())+uint(zone.CleanValveDefaultTime.Seconds()),
+				event.FertilizerPumpSeconds)
 			require.Equal(t, fertilizerPIn.Pin(), event.FertilizerPumpRelayPin)
 			require.Equal(t, uint(zone.AirZoneDefaultTime.Seconds()), event.AirZoneSeconds)
 			require.Equal(t, airZonePin.Pin(), event.AirZoneRelayPin)

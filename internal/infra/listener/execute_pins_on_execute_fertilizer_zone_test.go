@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
-	"time"
 
 	"github.com/bruli-lab/go-core/event"
 	"github.com/bruli/raspberryWaterSystem/internal/app"
@@ -22,9 +21,9 @@ func fertilizerZoneEvent() zone.FertilizerZoneExecuted {
 		ZoneSeconds:              10,
 		StabilizationZoneSeconds: 3,
 		ZoneRelayPins:            []string{"1", "2"},
-		CleanValveSeconds:        15,
+		CleanValveSeconds:        10,
 		CleanValveRelayPin:       "3",
-		FertilizerPumpSeconds:    25,
+		FertilizerPumpSeconds:    23,
 		FertilizerPumpRelayPin:   "4",
 		AirZoneSeconds:           15,
 		AirZoneRelayPin:          "5",
@@ -40,19 +39,19 @@ func TestExecutePinsOnExecuteFertilizerZoneListen(t *testing.T) {
 		failingPins      map[string]error
 		expectedErr      error
 		expectedPins     []app.ExecutePinsCmd
-		expectedWaits    []time.Duration
 		expectsRecording bool
 	}{
 		{
-			name: "and every relay works, then it runs air first, waits the stabilization, runs zone, valve, clean and pump, and records the irrigation",
+			name: "and every relay works, then it runs air first, opens zone, pump and clean valve for the stabilization, " +
+				"then the fertilizer valve, cleans again and records the irrigation",
 			expectedPins: []app.ExecutePinsCmd{
 				{Seconds: 15, Pins: []string{"5"}},
-				{Seconds: 28, Pins: []string{"1", "2"}},
+				{Seconds: 23, Pins: []string{"1", "2"}},
+				{Seconds: 23, Pins: []string{"4"}},
+				{Seconds: 3, Pins: []string{"3"}},
 				{Seconds: 10, Pins: []string{"6"}},
-				{Seconds: 15, Pins: []string{"3"}},
-				{Seconds: 25, Pins: []string{"4"}},
+				{Seconds: 10, Pins: []string{"3"}},
 			},
-			expectedWaits:    []time.Duration{3 * time.Second},
 			expectsRecording: true,
 		},
 		{
@@ -67,7 +66,7 @@ func TestExecutePinsOnExecuteFertilizerZoneListen(t *testing.T) {
 			t.Parallel()
 			recorder := newPinsRecorder()
 			recorder.failingPins = tt.failingPins
-			list := listener.NewExecutePinsOnExecuteFertilizerZone(recorder.commandHandler(), recorder.wait, tracer(), slog.New(slog.DiscardHandler))
+			list := listener.NewExecutePinsOnExecuteFertilizerZone(recorder.commandHandler(), tracer(), slog.New(slog.DiscardHandler))
 
 			err := list.Listen(t.Context(), fertilizerZoneEvent())
 
@@ -79,13 +78,16 @@ func TestExecutePinsOnExecuteFertilizerZoneListen(t *testing.T) {
 			pins := recorder.recordedPins()
 			require.ElementsMatch(t, tt.expectedPins, pins)
 			require.Equal(t, tt.expectedPins[0], pins[0])
-			require.Equal(t, tt.expectedWaits, recorder.waits)
 			if !tt.expectsRecording {
 				require.Zero(t, recorder.logs)
 				require.Empty(t, recorder.messages)
 				return
 			}
-			require.Less(t, indexOfPin(pins, "6"), indexOfPin(pins, "3"))
+			require.Equal(t, []app.ExecutePinsCmd{
+				{Seconds: 3, Pins: []string{"3"}},
+				{Seconds: 10, Pins: []string{"6"}},
+				{Seconds: 10, Pins: []string{"3"}},
+			}, pinsInOrder(pins, "3", "6"))
 			require.Equal(t, 1, recorder.logs)
 			require.Equal(t, []string{"bonsai big with fertilizer fertilizer zone executed during 10s"}, recorder.messages)
 		})

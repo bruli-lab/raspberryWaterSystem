@@ -197,7 +197,7 @@ func run() error {
 
 	eventBus.Subscribe(zone.IgnoredEventName, listener.NewPublishMessageOnZoneIgnored(chBus, tracer))
 
-	executePinsOnExecuteFertilizerZone := listener.NewExecutePinsOnExecuteFertilizerZone(chBus, listener.WaitFor, tracer, log)
+	executePinsOnExecuteFertilizerZone := listener.NewExecutePinsOnExecuteFertilizerZone(chBus, tracer, log)
 	writeExecutionLogOnExecuteFertilizerZone := listener.NewWriteExecutionLogEventOnExecuteFertilizerZone(eventsOutbox, time.Now, tracer)
 	eventBus.Subscribe(zone.FertilizerZoneExecutedEventName, executePinsOnExecuteFertilizerZone, writeExecutionLogOnExecuteFertilizerZone)
 

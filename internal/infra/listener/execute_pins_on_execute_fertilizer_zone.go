@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/bruli-lab/go-core/cqs"
 	"github.com/bruli-lab/go-core/event"
@@ -19,7 +18,6 @@ import (
 
 type ExecutePinsOnExecuteFertilizerZone struct {
 	ch    cqs.CommandHandler
-	wait  Wait
 	trace trace.Tracer
 	log   *slog.Logger
 }
@@ -93,29 +91,29 @@ func (e ExecutePinsOnExecuteFertilizerZone) execution(ctx context.Context, execu
 		return e.zone(ctx, executed)
 	})
 
-	if err := e.wait(ctx, time.Duration(executed.StabilizationZoneSeconds)*time.Second); err != nil {
-		return err
-	}
 	g.Go(func() error {
-		if err := e.fertilizerValve(ctx, executed); err != nil {
-			return err
-		}
-		return e.clean(ctx, executed)
+		return e.fertilizerPump(ctx, executed)
 	})
 
 	g.Go(func() error {
-		return e.fertilizerPump(ctx, executed)
+		if err := e.clean(ctx, executed.StabilizationZoneSeconds, executed.CleanValveRelayPin); err != nil {
+			return err
+		}
+		if err := e.fertilizerValve(ctx, executed); err != nil {
+			return err
+		}
+		return e.clean(ctx, executed.CleanValveSeconds, executed.CleanValveRelayPin)
 	})
 
 	return g.Wait()
 }
 
-func (e ExecutePinsOnExecuteFertilizerZone) clean(ctx context.Context, executed *zone.FertilizerZoneExecuted) error {
-	e.log.DebugContext(ctx, "execute clean valve", slog.Uint64("seconds", uint64(executed.CleanValveSeconds)))
+func (e ExecutePinsOnExecuteFertilizerZone) clean(ctx context.Context, seconds uint, pin string) error {
+	e.log.DebugContext(ctx, "execute clean valve", slog.Uint64("seconds", uint64(seconds)))
 	defer e.log.DebugContext(ctx, "clean valve stopped")
-	return e.executePin(ctx, executed.CleanValveSeconds, []string{executed.CleanValveRelayPin})
+	return e.executePin(ctx, seconds, []string{pin})
 }
 
-func NewExecutePinsOnExecuteFertilizerZone(ch cqs.CommandHandler, wait Wait, tracer trace.Tracer, log *slog.Logger) *ExecutePinsOnExecuteFertilizerZone {
-	return &ExecutePinsOnExecuteFertilizerZone{ch: ch, wait: wait, trace: tracer, log: log}
+func NewExecutePinsOnExecuteFertilizerZone(ch cqs.CommandHandler, tracer trace.Tracer, log *slog.Logger) *ExecutePinsOnExecuteFertilizerZone {
+	return &ExecutePinsOnExecuteFertilizerZone{ch: ch, trace: tracer, log: log}
 }
