@@ -1,7 +1,7 @@
 # RaspberryWaterSystem
 
 ![CI - make test](https://github.com/bruli/raspberryWaterSystem/actions/workflows/test.yml/badge.svg)
-![Go version](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go\&logoColor=white)
+![Go version](https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go\&logoColor=white)
 ![Issues](https://img.shields.io/github/issues/bruli/raspberryWaterSystem)
 [![codecov](https://codecov.io/gh/bruli/raspberryWaterSystem/branch/main/graph/badge.svg)](https://codecov.io/gh/bruli/raspberryWaterSystem)
 
